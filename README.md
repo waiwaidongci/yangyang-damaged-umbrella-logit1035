@@ -55,6 +55,17 @@ Logistic 模型同时拟合剩余断骨与低扣件匹配程度的交互项。�
 
 审批后 `capacity` 表示拆件台可处理的伞数。工作人员先处理可应付较多兼容请求的拆件候选，接着按模型概率和编号排序。输出同时列出各规格下发数量、潜在可拆部件、递延编号及需重新量取的近阈值雨具。容量为零时派单为空，保留待量取和递延编号。
 
+## 漏拆抽查交接
+
+新送修伞（批次内 `observed=0` 的行）里有多少本该拆件，用分层抽查估计。抽查单独立于模型运行，工位照常结单，收班签过的数字原样可查。
+
+1. 分析员 `POST /api/sampling-audits` 提交 `name`、`dataset_id`、`sample_size`。开查即按伞架规格分层（每层至少一把的最大余数比例分配）锁定首抽伞、入选概率、随机种子与批次 SHA-256。同名同参数重发返回原单，同名不同参数返回 409。
+2. 工位用 `POST /api/sampling-audits/{id}/receipts` 登记回执：`outcome=measured` 必须带 `missed`；`outcome=unretrievable` 表示取不到。首抽取不到且单未结时，自动从同规格未抽中伞里补抽一把并锁定其入选概率。回执按伞去重，可带 `Idempotency-Key`，重试不重复计数；已入账的实测不可改写。
+3. 漏拆率只对首抽实测按入选概率的倒数加权；未回的首抽分别按全漏拆和全没漏拆给出上下界，同时给出漏拆把数界。补抽实测单独汇总，不进首抽估计。每次入账估计版本递增。
+4. 所有已抽伞（含补抽）都有终态回执后，`POST /api/sampling-audits/{id}/close` 结单；重复结单返回原状。已结的单不重开、不再补抽。
+5. 审核员 `POST /api/sampling-audits/{id}/signoffs` 收班签核，快照当前估计；`GET /api/sampling-audits/{id}/signoffs` 可查历次签过的数字，签后不改。
+6. 晚到的首抽实测（含结单后）照收，估计版本递增、区间收窄；已结单状态与已签快照不受影响。按旧记录重算的晚到结果不覆盖新版。
+
 ## 观测与算法
 
 每行均需提供批次内唯一的 `id`。范围、参数默认值和错误由 `/api/workflow` 与 API 共同约束。
@@ -79,6 +90,7 @@ Logistic 模型同时拟合剩余断骨与低扣件匹配程度的交互项。�
 - `backend/src/routes/`、`schemas/`、`services/`、`models/` 分别处理 HTTP、数据结构、业务和查询。
 - `backend/src/worker.py` 执行后台任务。PostgreSQL 保存队列和领取租约，Redis 加速唤醒并执行请求配额。
 - `backend/migrations/` 保存数据库约束。角色、作业状态及审核枚举同时见 `backend/src/enums.py`。
+- `backend/tests/` 验证抽查口径、回执幂等与估计版本守卫；需要可达的 PostgreSQL（`DATABASE_URL` 指向测试库）。
 
 本地开发使用 Python 3.11.2，容器构建时验证补丁版本。安装 `backend/requirements.txt` 并设置 `DATABASE_URL`、`REDIS_URL`、`JWT_SECRET` 后，在 `backend/` 执行 `uvicorn src.app:app` 及 `python -m src.worker`。也可以直接通过 Compose 验证完整工作流。
 

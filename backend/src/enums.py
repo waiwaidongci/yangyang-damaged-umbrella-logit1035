@@ -17,3 +17,24 @@ class RunState(StrEnum):
 class Verdict(StrEnum):
     APPROVE = "approve"
     REJECT = "reject"
+
+
+class AuditState(StrEnum):
+    OPEN = "open"
+    CLOSED = "closed"
+
+
+class Draw(StrEnum):
+    FIRST = "first"
+    SUPPLEMENTARY = "supplementary"
+
+
+class UnitStatus(StrEnum):
+    PENDING = "pending"
+    MEASURED = "measured"
+    UNRETRIEVABLE = "unretrievable"
+
+
+class ReceiptOutcome(StrEnum):
+    MEASURED = "measured"
+    UNRETRIEVABLE = "unretrievable"
